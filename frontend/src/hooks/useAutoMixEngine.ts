@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Track, DeckState, DJMode, TransitionPlan, SessionHistoryItem, LockedPlaylist } from '../types';
+import { Track, DeckState, DJMode, PartyVibe, TransitionPlan, SessionHistoryItem, LockedPlaylist } from '../types';
 import { audioEngine } from '../audio/audioEngine';
 
 export type AutoMixState = 'IDLE' | 'PLAYING' | 'BLEND_PRIMED' | 'TRANSITIONING' | 'PAUSED';
@@ -14,6 +14,8 @@ interface UseAutoMixEngineProps {
   djMode: DJMode;
   manualTakeover: boolean;
   blendIntervalSeconds: number;
+  bangersOnlyMode?: boolean;
+  partyVibe?: PartyVibe;
   libraryTracks: Track[];
   lockedPlaylist?: LockedPlaylist | null;
   repeatPlaylist?: boolean;
@@ -34,6 +36,8 @@ export function useAutoMixEngine({
   djMode,
   manualTakeover,
   blendIntervalSeconds,
+  bangersOnlyMode = true,
+  partyVibe = 'all',
   libraryTracks,
   lockedPlaylist = null,
   repeatPlaylist = true,
@@ -62,6 +66,8 @@ export function useAutoMixEngine({
     djMode,
     manualTakeover,
     autoDjPaused,
+    bangersOnlyMode,
+    partyVibe,
     libraryTracks,
     lockedPlaylist,
     repeatPlaylist,
@@ -79,6 +85,8 @@ export function useAutoMixEngine({
       djMode,
       manualTakeover,
       autoDjPaused,
+      bangersOnlyMode,
+      partyVibe,
       libraryTracks,
       lockedPlaylist,
       repeatPlaylist,
@@ -94,6 +102,8 @@ export function useAutoMixEngine({
     djMode,
     manualTakeover,
     autoDjPaused,
+    bangersOnlyMode,
+    partyVibe,
     libraryTracks,
     lockedPlaylist,
     repeatPlaylist,
@@ -235,12 +245,26 @@ export function useAutoMixEngine({
       }
       if (candidatePool.length === 0) return;
 
+      const activeVibe = stateRef.current.partyVibe || 'all';
       const scored = candidatePool.map((cand) => {
         const harmScore = calculateHarmonicScore(currentMasterTrack.key, cand.key);
         const bpmDiff = Math.abs(cand.bpm - currentMasterTrack.bpm);
         const bpmPenalty = bpmDiff > 8 ? 0.35 : 1.0;
         const bpmScore = Math.max(0, 1 - bpmDiff / 15) * bpmPenalty;
-        return { track: cand, score: harmScore * 0.6 + bpmScore * 0.4, harmScore };
+
+        let vibeBonus = 0;
+        if (activeVibe === 'warmup') {
+          vibeBonus = cand.energy <= 0.86 ? 0.3 : -0.1;
+        } else if (activeVibe === 'bollywood') {
+          const text = `${cand.genre} ${cand.title} ${cand.album}`.toLowerCase();
+          vibeBonus = /(bollywood|punjabi|desi|hindi|diwali)/i.test(text) ? 0.35 : 0;
+        } else if (activeVibe === 'peak') {
+          vibeBonus = cand.energy >= 0.88 && cand.bpm >= 120 ? 0.35 : 0;
+        } else if (activeVibe === 'afterhours') {
+          vibeBonus = cand.vocalPresence <= 0.65 && cand.bpm <= 130 ? 0.3 : 0;
+        }
+
+        return { track: cand, score: harmScore * 0.55 + bpmScore * 0.35 + vibeBonus, harmScore };
       });
 
       scored.sort((a, b) => b.score - a.score);
@@ -310,7 +334,11 @@ export function useAutoMixEngine({
 
         const masterBpm = fromDeck === 1 ? stateRef.current.deck1.bpm : stateRef.current.deck2.bpm;
         const incomingTrack = toDeck === 1 ? stateRef.current.deck1.track : stateRef.current.deck2.track;
-        const incomingCue = incomingTrack?.introCueSec || incomingTrack?.firstBeatSec || 0.07;
+        const standardCue = incomingTrack?.introCueSec || incomingTrack?.firstBeatSec || 0.07;
+        const hookTarget = incomingTrack?.hookStartSec ?? incomingTrack?.dropTimeSec ?? 24.0;
+        const incomingCue = stateRef.current.bangersOnlyMode
+          ? Math.max(0.07, hookTarget - 4.0)
+          : standardCue;
         const nativeBpm = incomingTrack?.bpm || masterBpm;
 
         let effectiveBpm = nativeBpm;
@@ -329,6 +357,7 @@ export function useAutoMixEngine({
         incomingSetter((d) => ({
           ...d,
           isPlaying: true,
+          timeElapsed: incomingCue,
           eqLow: 0.0,
           eqMid: 0.85,
           eqHigh: 1.0,

@@ -31,6 +31,7 @@ import {
   Track,
   DeckState,
   DJMode,
+  PartyVibe,
   EnergyPhase,
   DJPersonality,
   TransitionPlan,
@@ -93,6 +94,12 @@ export const App: React.FC = () => {
   const [manualTakeover, setManualTakeover] = useState<boolean>(false);
   const [blendIntervalSeconds, setBlendIntervalSeconds] = useState<number>(() =>
     loadFromStorage<number>('mixmind_blend_interval', 90)
+  );
+  const [bangersOnlyMode, setBangersOnlyMode] = useState<boolean>(() =>
+    loadFromStorage<boolean>('mixmind_bangers_only', true)
+  );
+  const [partyVibe, setPartyVibe] = useState<PartyVibe>(() =>
+    loadFromStorage<PartyVibe>('mixmind_party_vibe', 'all')
   );
   const [hasStartedAudio, setHasStartedAudio] = useState<boolean>(false);
   const [isAudioMuted, setIsAudioMuted] = useState<boolean>(false);
@@ -189,6 +196,8 @@ export const App: React.FC = () => {
     djMode,
     manualTakeover,
     blendIntervalSeconds,
+    bangersOnlyMode,
+    partyVibe,
     libraryTracks,
     lockedPlaylist,
     repeatPlaylist,
@@ -224,6 +233,14 @@ export const App: React.FC = () => {
   useEffect(() => {
     saveToStorage('mixmind_blend_interval', blendIntervalSeconds);
   }, [blendIntervalSeconds]);
+
+  useEffect(() => {
+    saveToStorage('mixmind_bangers_only', bangersOnlyMode);
+  }, [bangersOnlyMode]);
+
+  useEffect(() => {
+    saveToStorage('mixmind_party_vibe', partyVibe);
+  }, [partyVibe]);
 
   useEffect(() => {
     saveToStorage('mixmind_library_tracks', libraryTracks);
@@ -433,6 +450,25 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleMarkDropHere = (trackId: number, currentSec: number) => {
+    const dropSec = Math.max(0.5, Math.round(currentSec * 10) / 10);
+    const updateTrack = (t: Track) =>
+      t.id === trackId ? { ...t, hookStartSec: dropSec, dropTimeSec: dropSec } : t;
+
+    setLibraryTracks((prev) => prev.map(updateTrack));
+    setDeck1((d) => (d.track?.id === trackId ? { ...d, track: updateTrack(d.track) } : d));
+    setDeck2((d) => (d.track?.id === trackId ? { ...d, track: updateTrack(d.track) } : d));
+    setLockedPlaylist((pl) => (pl ? { ...pl, tracks: pl.tracks.map(updateTrack) } : pl));
+  };
+
+  const handlePlayTrackNow = (track: Track) => {
+    const idleDeck = activeMasterDeck === 1 ? 2 : 1;
+    handleLoadTrack(idleDeck, track);
+    setTimeout(() => {
+      triggerManualTransition();
+    }, 80);
+  };
+
   const handleSelectPreMadeSet = (setName: string) => {
     let presetTracks = INITIAL_TRACKS;
     if (setName.toLowerCase().includes('bollywood')) {
@@ -571,6 +607,18 @@ export const App: React.FC = () => {
             onSelectNextTrack={(trk) => {
               const idleDeck = activeMasterDeck === 1 ? 2 : 1;
               handleLoadTrack(idleDeck, trk);
+            }}
+            onPlayTrackNow={handlePlayTrackNow}
+            onMarkDropHere={handleMarkDropHere}
+            bangersOnlyMode={bangersOnlyMode}
+            onToggleBangersOnly={() => setBangersOnlyMode((prev) => !prev)}
+            partyVibe={partyVibe}
+            onPartyVibeChange={(vibe) => {
+              setPartyVibe(vibe);
+              setTimeout(() => {
+                const idleDeck = activeMasterDeck === 1 ? 2 : 1;
+                queueNextTrackOnIdleDeck(idleDeck, activeMasterDeck);
+              }, 30);
             }}
             onAddTracks={handleAddTracks}
             currentEnergy={currentEnergy}

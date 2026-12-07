@@ -36,6 +36,8 @@ export interface LockedPlaylist {
 
 export type DJMode = 'autopilot' | 'copilot' | 'manual';
 
+export type PartyVibe = 'all' | 'warmup' | 'bollywood' | 'peak' | 'afterhours';
+
 export type EnergyPhase = 'build' | 'maintain' | 'peak' | 'drop' | 'reset';
 
 export interface DJPersonality {

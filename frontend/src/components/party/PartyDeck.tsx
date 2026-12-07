@@ -13,11 +13,12 @@ import {
   ChevronUp,
   Sparkles,
   Flame,
-  Info
+  Info,
+  MapPin
 } from 'lucide-react';
 import { YoutubeIcon } from '../youtube/YoutubeIcon';
 import { YouTubeDualDeck } from '../youtube/YouTubeDualDeck';
-import { Track, LockedPlaylist } from '../../types';
+import { Track, LockedPlaylist, PartyVibe } from '../../types';
 import { processAudioFile } from '../../utils/audioFileHelper';
 import { audioEngine } from '../../audio/audioEngine';
 
@@ -41,6 +42,12 @@ interface PartyDeckProps {
   onUnlockPlaylist?: () => void;
   onOpenYouTubeModal?: () => void;
   onSelectNextTrack: (track: Track) => void;
+  onPlayTrackNow?: (track: Track) => void;
+  onMarkDropHere?: (trackId: number, currentSec: number) => void;
+  bangersOnlyMode?: boolean;
+  onToggleBangersOnly?: () => void;
+  partyVibe?: PartyVibe;
+  onPartyVibeChange?: (vibe: PartyVibe) => void;
   onAddTracks?: (tracks: Track[]) => void;
   currentEnergy: number;
   onEnergyChange: (energyVal: number) => void;
@@ -78,6 +85,12 @@ export const PartyDeck: React.FC<PartyDeckProps> = ({
   onUnlockPlaylist,
   onOpenYouTubeModal,
   onSelectNextTrack,
+  onPlayTrackNow,
+  onMarkDropHere,
+  bangersOnlyMode = true,
+  onToggleBangersOnly,
+  partyVibe = 'all',
+  onPartyVibeChange,
   onAddTracks,
   currentEnergy: _currentEnergy,
   onEnergyChange: _onEnergyChange,
@@ -96,6 +109,7 @@ export const PartyDeck: React.FC<PartyDeckProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [activePad, setActivePad] = useState<string | null>(null);
   const [useYoutubeIframe, setUseYoutubeIframe] = useState<boolean>(false);
+  const [dropSavedToast, setDropSavedToast] = useState<string | null>(null);
   const [bars, setBars] = useState<number[]>(() => Array(BAR_COUNT).fill(4));
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -259,27 +273,43 @@ export const PartyDeck: React.FC<PartyDeckProps> = ({
             )}
           </div>
 
-          {/* Auto-Mix Pacing Pill Selector */}
-          <div className="flex items-center gap-1 bg-black/60 border border-white/[0.08] rounded-full p-1 text-xs font-mono">
-            <span className="text-[10px] uppercase text-zinc-500 px-2 font-bold hidden sm:inline">Pace:</span>
-            {[
-              { label: '60s', val: 60 },
-              { label: '90s', val: 90 },
-              { label: '2m', val: 120 },
-              { label: 'Full', val: 240 }
-            ].map((opt) => (
+          {/* Best Parts Only + Auto-Mix Pacing Pill Selector */}
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleBangersOnly && (
               <button
-                key={opt.val}
-                onClick={() => onBlendIntervalChange(opt.val)}
-                className={`px-2.5 py-0.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  blendIntervalSeconds === opt.val
-                    ? 'bg-[#FF4D00] text-white shadow-xs'
-                    : 'text-zinc-400 hover:text-white'
+                onClick={onToggleBangersOnly}
+                title="Jump straight to the best hook/drop on every transition"
+                className={`px-3 py-1 rounded-full text-xs font-headline font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                  bangersOnlyMode
+                    ? 'bg-[#FF4D00]/20 border-[#FF4D00] text-white shadow-sm shadow-[#FF4D00]/20'
+                    : 'bg-black/60 border-white/10 text-zinc-400 hover:text-white'
                 }`}
               >
-                {opt.label}
+                <span>{bangersOnlyMode ? '🔥 Best Parts Only' : '🎵 Full Songs'}</span>
               </button>
-            ))}
+            )}
+
+            <div className="flex items-center gap-1 bg-black/60 border border-white/[0.08] rounded-full p-1 text-xs font-mono">
+              <span className="text-[10px] uppercase text-zinc-500 px-2 font-bold hidden sm:inline">Pace:</span>
+              {[
+                { label: '60s', val: 60 },
+                { label: '90s', val: 90 },
+                { label: '2m', val: 120 },
+                { label: 'Full', val: 240 }
+              ].map((opt) => (
+                <button
+                  key={opt.val}
+                  onClick={() => onBlendIntervalChange(opt.val)}
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    blendIntervalSeconds === opt.val
+                      ? 'bg-[#FF4D00] text-white shadow-xs'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -368,6 +398,20 @@ export const PartyDeck: React.FC<PartyDeckProps> = ({
 
             <div className="flex items-center justify-between text-xs font-mono text-zinc-400 px-1">
               <span className="text-[#FF4D00] font-bold">{formatTime(timeElapsed)}</span>
+              {currentTrack && onMarkDropHere && (
+                <button
+                  onClick={() => {
+                    onMarkDropHere(currentTrack.id, timeElapsed);
+                    setDropSavedToast(`Drop saved at ${formatTime(timeElapsed)}`);
+                    setTimeout(() => setDropSavedToast(null), 2200);
+                  }}
+                  className="px-2 py-0.5 rounded-full bg-white/[0.06] hover:bg-[#FF4D00]/20 border border-white/10 hover:border-[#FF4D00]/50 text-[10px] font-headline font-bold text-zinc-300 hover:text-white flex items-center gap-1 transition-all cursor-pointer active:scale-95"
+                  title="Mark the best drop/chorus of this song at the current timestamp"
+                >
+                  <MapPin className="w-3 h-3 text-[#FF4D00]" />
+                  <span>{dropSavedToast || 'Set Drop Here'}</span>
+                </button>
+              )}
               <span>{formatTime(duration)}</span>
             </div>
           </div>
@@ -439,6 +483,33 @@ export const PartyDeck: React.FC<PartyDeckProps> = ({
             </button>
           </div>
         </div>
+
+        {/* PARTY VIBE SELECTOR */}
+        {onPartyVibeChange && (
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: '✨ All Mix' },
+                { id: 'warmup', label: '🌅 Warm Up' },
+                { id: 'bollywood', label: '🪩 Bollywood' },
+                { id: 'peak', label: '🔥 Peak Club' },
+                { id: 'afterhours', label: '🌙 Afterhours' }
+              ] as Array<{ id: PartyVibe; label: string }>
+            ).map((v) => (
+              <button
+                key={v.id}
+                onClick={() => onPartyVibeChange(v.id)}
+                className={`px-3 py-1 rounded-full text-xs font-headline font-bold border transition-all cursor-pointer active:scale-95 ${
+                  partyVibe === v.id
+                    ? 'bg-[#FF4D00] border-[#FF4D00] text-white shadow-sm shadow-[#FF4D00]/30'
+                    : 'bg-black/40 hover:bg-white/[0.06] border-white/[0.08] text-zinc-400 hover:text-white'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* UP NEXT PREVIEW CARD */}
         <div className="bg-black/50 border border-white/[0.08] rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-inner">
@@ -596,15 +667,27 @@ export const PartyDeck: React.FC<PartyDeckProps> = ({
                         <span className="px-1.5 py-0.5 rounded bg-black/80 text-[#FF4D00] font-bold">
                           {t.bpm} BPM
                         </span>
-                        {isCurrent && (
+                        {isCurrent ? (
                           <span className="px-1.5 py-0.5 rounded bg-[#FF4D00] text-white font-bold">
                             PLAYING
                           </span>
-                        )}
-                        {isIncoming && (
+                        ) : isIncoming ? (
                           <span className="px-1.5 py-0.5 rounded bg-white/20 text-white font-bold">
                             NEXT
                           </span>
+                        ) : (
+                          onPlayTrackNow && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isTransitionExecuting) onPlayTrackNow(t);
+                              }}
+                              disabled={isTransitionExecuting}
+                              className="px-2 py-0.5 rounded bg-[#FF4D00]/20 hover:bg-[#FF4D00] text-[#FF4D00] hover:text-white border border-[#FF4D00]/40 font-bold transition-colors cursor-pointer disabled:opacity-40"
+                            >
+                              Mix Now
+                            </button>
+                          )
                         )}
                       </div>
                     </div>
