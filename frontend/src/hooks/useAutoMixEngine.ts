@@ -4,6 +4,16 @@ import { audioEngine } from '../audio/audioEngine';
 
 export type AutoMixState = 'IDLE' | 'PLAYING' | 'BLEND_PRIMED' | 'TRANSITIONING' | 'PAUSED';
 
+export function getBangerCueSec(track?: Track | null): number {
+  const hook = track?.hookStartSec ?? track?.dropTimeSec ?? 28.0;
+  return Math.max(0.07, hook - 2.0);
+}
+
+export function getBangerWindowSeconds(track?: Track | null): number {
+  const hookDur = track?.hookDurationSec || 18.0;
+  return Math.max(20, Math.min(35, Math.round(hookDur + 8)));
+}
+
 interface UseAutoMixEngineProps {
   deck1: DeckState;
   deck2: DeckState;
@@ -185,12 +195,18 @@ export function useAutoMixEngine({
     }
   }, [lockedPlaylist, blendIntervalSeconds, setCrossfaderSafe]);
 
-  // Update countdown when pacing interval changes while not transitioning
+  // Update countdown when pacing interval or bangersOnlyMode changes while not transitioning
   useEffect(() => {
     if (!isTransitioningRef.current) {
-      setAutoDjCountdown(blendIntervalSeconds);
+      const masterTrack =
+        stateRef.current.activeMasterDeck === 1
+          ? stateRef.current.deck1.track
+          : stateRef.current.deck2.track;
+      setAutoDjCountdown(
+        bangersOnlyMode ? getBangerWindowSeconds(masterTrack) : blendIntervalSeconds
+      );
     }
-  }, [blendIntervalSeconds]);
+  }, [blendIntervalSeconds, bangersOnlyMode]);
 
   // Camelot wheel harmonic score (0.0 to 1.0)
   const calculateHarmonicScore = (key1: string, key2: string): number => {
@@ -466,11 +482,14 @@ export function useAutoMixEngine({
                 eqLow: 1.0
               }));
 
+              const playedTrack = toDeck === 1 ? stateRef.current.deck1.track : stateRef.current.deck2.track;
               setActiveMasterDeck(toDeck);
               setEngineState('PLAYING');
-              setAutoDjCountdown(stateRef.current.blendIntervalSeconds);
-
-              const playedTrack = toDeck === 1 ? stateRef.current.deck1.track : stateRef.current.deck2.track;
+              setAutoDjCountdown(
+                stateRef.current.bangersOnlyMode
+                  ? getBangerWindowSeconds(playedTrack)
+                  : stateRef.current.blendIntervalSeconds
+              );
               if (playedTrack) {
                 const newHistoryItem: SessionHistoryItem = {
                   id: `hist_${Date.now()}`,
@@ -554,9 +573,14 @@ export function useAutoMixEngine({
         stems: { vocal: 1.0, instruments: 1.0, bass: 1.0, drums: 1.0 }
       }));
 
+      const targetTrack = toDeck === 1 ? stateRef.current.deck1.track : stateRef.current.deck2.track;
       setActiveMasterDeck(toDeck);
       setEngineState('PLAYING');
-      setAutoDjCountdown(stateRef.current.blendIntervalSeconds);
+      setAutoDjCountdown(
+        stateRef.current.bangersOnlyMode
+          ? getBangerWindowSeconds(targetTrack)
+          : stateRef.current.blendIntervalSeconds
+      );
       queueNextTrackOnIdleDeck(fromDeck, toDeck);
       return;
     }
@@ -617,8 +641,11 @@ export function useAutoMixEngine({
         if (prev <= 1) {
           const outDeck = stateRef.current.activeMasterDeck;
           const inDeck = outDeck === 1 ? 2 : 1;
+          const nextTrack = inDeck === 1 ? stateRef.current.deck1.track : stateRef.current.deck2.track;
           executeTransition(outDeck, inDeck);
-          return stateRef.current.blendIntervalSeconds;
+          return stateRef.current.bangersOnlyMode
+            ? getBangerWindowSeconds(nextTrack)
+            : stateRef.current.blendIntervalSeconds;
         }
 
         if (prev <= 10) {

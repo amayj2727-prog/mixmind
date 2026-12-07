@@ -388,8 +388,18 @@ export const PartyDeck: React.FC<PartyDeckProps> = ({
               }}
               className="w-full h-3 bg-black/60 rounded-full overflow-hidden cursor-pointer relative border border-white/10 group py-0.5"
             >
+              {bangersOnlyMode && duration > 0 && currentTrack?.hookStartSec !== undefined && (
+                <div
+                  className="absolute top-0 bottom-0 bg-[#FF4D00]/30 border-x border-[#FF4D00]/70 pointer-events-none"
+                  style={{
+                    left: `${Math.min(95, (currentTrack.hookStartSec / duration) * 100)}%`,
+                    width: `${Math.min(40, (((currentTrack.hookDurationSec || 20) + 6) / duration) * 100)}%`
+                  }}
+                  title="Banger Hook Zone"
+                />
+              )}
               <div
-                className="h-full bg-linear-to-r from-[#FF4D00] to-[#FF6B26] rounded-full transition-all duration-100 relative"
+                className="h-full bg-linear-to-r from-[#FF4D00] to-[#FF6B26] rounded-full transition-all duration-100 relative z-10"
                 style={{ width: `${progressPercent}%` }}
               >
                 <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white rounded-full shadow-md scale-0 group-hover:scale-100 transition-transform" />

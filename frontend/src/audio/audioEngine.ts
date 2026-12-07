@@ -38,6 +38,7 @@ export class DJDeckAudio {
   private filterFactor: number = 1.0;
   private isMuted: boolean = false;
   private gestureListenersAttached: boolean = false;
+  private pendingSeekSec: number | null = null;
 
   constructor(deckNum: number) {
     this.deckNum = deckNum;
@@ -46,6 +47,17 @@ export class DJDeckAudio {
     this.audioElement.preload = 'auto';
     this.audioElement.autoplay = false;
     this.audioElement.crossOrigin = 'anonymous';
+
+    this.audioElement.addEventListener('loadedmetadata', () => {
+      if (this.pendingSeekSec !== null) {
+        const target = this.pendingSeekSec;
+        this.pendingSeekSec = null;
+        const dur = this.audioElement.duration;
+        if (dur && target >= 0 && target <= dur) {
+          this.audioElement.currentTime = target;
+        }
+      }
+    });
 
     if (typeof document !== 'undefined' && document.body) {
       try {
@@ -149,6 +161,7 @@ export class DJDeckAudio {
     }
 
     this.cancelScheduledAutomations();
+    this.pendingSeekSec = null;
     this.audioElement.pause();
     this.audioElement.src = url;
     this.audioElement.currentTime = 0;
@@ -342,10 +355,15 @@ export class DJDeckAudio {
 
   public seek(seconds: number) {
     this.cancelScheduledAutomations();
-    if (this.audioElement.duration && seconds >= 0 && seconds <= this.audioElement.duration) {
-      this.audioElement.currentTime = seconds;
-    } else if (seconds === 0) {
-      this.audioElement.currentTime = 0;
+    const target = Math.max(0, seconds || 0);
+    if (this.audioElement.readyState >= 1) {
+      const dur = this.audioElement.duration;
+      if (!dur || target <= dur) {
+        this.audioElement.currentTime = target;
+        this.pendingSeekSec = null;
+      }
+    } else {
+      this.pendingSeekSec = target;
     }
   }
 }
@@ -589,9 +607,7 @@ export class MasterAudioEngine {
     if (!toDeck) return 0;
 
     try {
-      if (toDeck.audioElement && toDeck.audioElement.src && toDeck.audioElement.readyState >= 1) {
-        toDeck.audioElement.currentTime = cuePointSec || 0;
-      }
+      toDeck.seek(cuePointSec || 0);
     } catch (e) {
       console.warn('[audioEngine] Safe cuePointSec seek bypass:', e);
     }

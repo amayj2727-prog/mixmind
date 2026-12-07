@@ -42,7 +42,7 @@ import {
 } from './types';
 
 import { audioEngine } from './audio/audioEngine';
-import { useAutoMixEngine } from './hooks/useAutoMixEngine';
+import { useAutoMixEngine, getBangerCueSec } from './hooks/useAutoMixEngine';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { loadFromStorage, saveToStorage } from './utils/storage';
 
@@ -404,10 +404,20 @@ export const App: React.FC = () => {
     }
 
     if (activeMasterDeck === 1) {
-      setDeck1((d) => ({ ...d, isPlaying: next }));
+      let jumpSec: number | null = null;
+      if (next && bangersOnlyMode && deck1.timeElapsed < 5.0) {
+        jumpSec = getBangerCueSec(deck1.track);
+        audioEngine.deck1?.seek(jumpSec);
+      }
+      setDeck1((d) => ({ ...d, isPlaying: next, ...(jumpSec !== null ? { timeElapsed: jumpSec } : {}) }));
       audioEngine.setDeckPlaying(1, next, deck1.bpm);
     } else {
-      setDeck2((d) => ({ ...d, isPlaying: next }));
+      let jumpSec: number | null = null;
+      if (next && bangersOnlyMode && deck2.timeElapsed < 5.0) {
+        jumpSec = getBangerCueSec(deck2.track);
+        audioEngine.deck2?.seek(jumpSec);
+      }
+      setDeck2((d) => ({ ...d, isPlaying: next, ...(jumpSec !== null ? { timeElapsed: jumpSec } : {}) }));
       audioEngine.setDeckPlaying(2, next, deck2.bpm);
     }
   };
@@ -506,7 +516,9 @@ export const App: React.FC = () => {
 
     if (autoPlay && playable[0]) {
       setHasStartedAudio(true);
-      setDeck1((d) => ({ ...d, isPlaying: true }));
+      const jumpSec = bangersOnlyMode ? getBangerCueSec(playable[0]) : 0;
+      if (jumpSec > 0) audioEngine.deck1?.seek(jumpSec);
+      setDeck1((d) => ({ ...d, isPlaying: true, ...(jumpSec > 0 ? { timeElapsed: jumpSec } : {}) }));
       audioEngine.setDeckPlaying(1, true, playable[0].bpm);
     }
   };
